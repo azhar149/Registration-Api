@@ -85,3 +85,67 @@ def register_user(user: UserRegister):
         "message": "Registration successfull",
         "user": created_user_response.data[0]
     }
+
+@router.put(
+    '/login',
+    response_model=UserActionResponse,
+    status_code=status.HTTP_200_OK
+)
+def login_user(user: UserLogin):
+    normalized_email = str(user.email).strip().lower()
+    try:
+        user_response = (
+            supabase
+            .table("users")
+            .select("*")
+            .eq("email", normalized_email)
+            .execute()
+        )
+    except Exception as error:
+        print("Login error: ", error)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch user"
+        )
+    if not user_response.data:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+    stored_user = user_response.data[0]
+    try:
+        is_valid_password = verify_password(
+            user.password, stored_user["password_hash"]
+        )
+    except Exception as error:
+        print("Password verify error:", error)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="failed to login user"
+        )
+
+    if not is_valid_password:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+
+    if not stored_user["is_active"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is in inactive state"
+        )
+
+    safe_user = {
+        "id": stored_user["id"],
+        "full_name": stored_user["full_name"],
+        "email": stored_user["email"],
+        "role": stored_user["role"],
+        "is_active": stored_user["is_active"],
+        "created_at": stored_user["created_at"],
+    }
+
+    return {
+        "message": "Login successful",
+        "user": safe_user,
+    }
